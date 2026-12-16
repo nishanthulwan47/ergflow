@@ -1,3 +1,9 @@
 ergflow.sqlite*
 node_modules/
 www/
+build/
+*.p8
+*.p12
+*.mobileprovision
+.env
+.venv/

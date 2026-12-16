@@ -511,18 +511,18 @@ function render() {
   scrollTo(0, 0);
   if (session) return train();
   disconnect();
-  if (page === "monitor") return monitor();
+  if (page === "monitor" || page === "demo") return monitor();
   if (page === "account") return account();
   if (page === "log") return logbook();
   if (page === "build") return edit();
   main.innerHTML =
     page === "train"
       ? "<h2>Workout library</h2>"
-      : `<section class="hero"><small>Row　/　Ski　/　Bike　/　Run</small><h1>Find your<br>rhythm.</h1><p>Build your own intervals, follow the timer and keep every session in one training log.</p><a href="#train">Start training　→</a></section><h2>Try a workout</h2>`;
+      : `<section class="hero"><small>Row　/　Ski　/　Bike　/　Run</small><h1>Find your<br>rhythm.</h1><p>Build your own intervals, follow the timer and keep every session in one training log.</p><a href="#train">Start training　→</a> <a class="demo" href="#demo">Try PM5 demo</a></section><div class="row"><h2>Try a workout</h2><a href="#train">All workouts →</a></div>`;
   const grid = document.createElement("div");
   grid.className = "grid";
   main.append(grid);
-  plans().forEach((plan) => {
+  (page === "train" ? plans() : plans().slice(0, 3)).forEach((plan) => {
     const card = document.createElement("article");
     card.innerHTML = `<small>${plan.sport} · ${total(plan.blocks)}</small><h3>${esc(plan.name)}</h3>${plan.blocks.map((b) => `<p>${b.phase} · ${b.count} × ${b.value} ${b.unit} ${b.count > 1 ? " · " + time(b.rest) + " rest" : ""}</p>`).join("")}<button>▶ Start workout</button><button>Edit a copy</button>`;
 
@@ -531,6 +531,40 @@ function render() {
     copy.onclick = () => edit(plan);
     grid.append(card);
   });
+  if (page !== "train") {
+    const section = document.createElement("section");
+    section.innerHTML = `<div class="row"><h2>Your training</h2><label>Period <select id="period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label></div><div class="grid" id="stats"></div>
+   <h2>From the first interval to the logbook</h2><div class="grid">
+   <article><small>01 · Plan</small><h3>Mix time and distance</h3><p>Combine a warm-up, repeated efforts and a cool-down.</p><a href="#build">Build a workout →</a></article>
+   <article><small>02 · Train</small><h3>Follow your PM5</h3><p>See pace, rate, distance and watts on a compatible device.</p><a href="#monitor">Open monitor →</a></article>
+   <article><small>03 · Review</small><h3>Track your progress</h3><p>Compare weekly totals or export individual sessions.</p><a href="#log">Open logbook →</a></article></div>
+   <h2>Common questions</h2>
+   <details><summary>Can I try it without a machine?</summary>Use the PM5 demo for simulated data, or start a workout and enter your distance manually.</details>
+   <details><summary>Does it work on iPhone?</summary>The website supports manual training. Real PM5 pairing on iPhone requires the native app, which is still in testing.</details>
+   <details><summary>Can a coach see my workouts?</summary>On a sync-enabled build, accept a coach invitation in Account and share individual results. Guest records stay on this device.</details>`;
+    main.append(section);
+    const stats = () => {
+      const since = new Date();
+      since.setHours(0, 0, 0, 0);
+      since.setDate(since.getDate() + 1 - Number($("#period").value));
+      const rows = logs().filter((r) => r.date >= +since);
+      $("#stats").innerHTML = [
+        ["Sessions", rows.length],
+        [
+          "Distance",
+          rows.reduce((a, b) => a + b.meters, 0).toLocaleString() + " m",
+        ],
+        ["Time incl. rest", time(rows.reduce((a, b) => a + b.seconds, 0))],
+      ]
+        .map(
+          ([name, value]) =>
+            `<article><small>${name}</small><h3>${value}</h3></article>`,
+        )
+        .join("");
+    };
+    $("#period").onchange = stats;
+    stats();
+  }
 }
 document.addEventListener("click", (e) => {
   if (session && e.target.closest("a")) {
@@ -551,18 +585,45 @@ function monitor() {
   main.innerHTML = `<section class="panel"><small>Live monitor</small><h2>Connect your PM5</h2>
  <label>Machine<select id="machine"><option value="Row">RowErg</option><option value="Ski">SkiErg</option><option value="Bike">BikeErg</option></select></label>
  <p>On the PM5, select Connect. Choose the matching monitor number here. Keep this screen open during training.</p>
- <button id="pair" class="primary">Connect PM5</button><button id="stop">Disconnect</button>
+ <button id="pair" class="primary">Connect PM5</button><button id="demo">Run demo</button><button id="stop">Disconnect</button>
  <p role="status" id="status">Ready to pair</p>
  <div class="live">${["Distance", "Pace", "Rate", "Power"].map((name) => `<div><small>${name}</small><strong id="${name.toLowerCase()}">—</strong></div>`).join("")}</div>
  <p>Live display only. For a saved workout, start a session in Workouts and connect there.</p><a href="#train">Workouts →</a></section>`;
   const reset = () => {
+    clearInterval(timer);
     disconnect();
     $("#status").textContent = "Disconnected";
     for (const el of document.querySelectorAll(".live strong"))
       el.textContent = "—";
   };
   $("#stop").onclick = reset;
-  $("#machine").onchange = reset;
+  function demo() {
+    reset();
+    const sport = $("#machine").value,
+      bike = sport === "Bike";
+    $("#status").textContent = "Simulation · No monitor connected";
+    let elapsed = 0,
+      meters = 0;
+    function step() {
+      const wave = Math.sin(elapsed++ / 4);
+      const speed = (bike ? 8 : sport === "Ski" ? 3.5 : 4) + wave * 0.24;
+      meters += speed;
+      $("#distance").textContent = meters.toFixed(1) + " m";
+      $("#pace").textContent =
+        time(Math.round((bike ? 1000 : 500) / speed)) +
+        (bike ? " /1000 m" : " /500 m");
+      $("#rate").textContent =
+        Math.round((bike ? 82 : sport === "Ski" ? 36 : 26) + 3 * wave) +
+        (bike ? " rpm" : " spm");
+      $("#power").textContent = Math.round(180 + wave * 30) + " W";
+    }
+    step();
+    timer = setInterval(step, 1000);
+  }
+  $("#demo").onclick = demo;
+  if (location.hash === "#demo") demo();
+  $("#machine").onchange = () =>
+    $("#status").textContent.startsWith("Simulation") ? demo() : reset();
   $("#pair").onclick = () => {
     reset();
     const status = $("#status");

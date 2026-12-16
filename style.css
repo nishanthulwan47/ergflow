@@ -48,6 +48,7 @@ strong i {
   font-size: 32px;
 }
 strong a {
+  font: inherit;
   padding: 0;
 }
 .primary {
@@ -274,4 +275,52 @@ body {
   font-size: clamp(17px, 4vw, 28px);
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
+}
+.hero a.demo {
+  background: #191931cc;
+  color: white;
+  border: 1px solid #ffffff70;
+}
+.row label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.row select {
+  margin: 0;
+  width: auto;
+}
+main > section > details {
+  padding: 18px 0;
+  border-bottom: 1px solid #dad9e3;
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+article a {
+  padding-left: 0;
+  color: #5635ba;
+  display: inline-block;
+}
+#stats article {
+  background: #eeeafa;
+}
+#stats h3 {
+  font-size: 32px;
+}
+@media (max-width: 600px) {
+  .hero a {
+    padding: 12px 10px;
+    font-size: 14px;
+  }
+  .hero a.demo {
+    margin-top: 6px;
+  }
+  nav {
+    justify-content: start;
+  }
+  header nav a {
+    padding: 9px 7px;
+  }
 }

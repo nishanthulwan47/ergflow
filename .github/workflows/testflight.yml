@@ -1,0 +1,36 @@
+name: Upload signed iOS build
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: New positive integer build number
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    environment: app-store
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm test && npm run ios
+        env:
+          ERGFLOW_ORIGIN: ${{ vars.ERGFLOW_ORIGIN }}
+      - name: Archive and upload to App Store Connect
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          ISSUER: ${{ vars.APPLE_ISSUER_ID }}
+          KEY_ID: ${{ vars.APPLE_KEY_ID }}
+          PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          CERT: ${{ secrets.DISTRIBUTION_P12_BASE64 }}
+          PASSWORD: ${{ secrets.DISTRIBUTION_P12_PASSWORD }}
+          PROFILE: ${{ secrets.APPSTORE_PROFILE_BASE64 }}
+        run: bash scripts/upload-ios.sh

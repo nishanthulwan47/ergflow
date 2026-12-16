@@ -7,7 +7,13 @@ if (
 )
   throw Error("Use a bare HTTPS origin");
 mkdirSync("www", { recursive: true });
-for (const file of ["index.html", "style.css", "lake.svg"])
+for (const file of [
+  "index.html",
+  "style.css",
+  "lake.svg",
+  "icon.png",
+  "manifest.webmanifest",
+])
   copyFileSync(file, "www/" + file);
 await build({
   entryPoints: ["native.js"],

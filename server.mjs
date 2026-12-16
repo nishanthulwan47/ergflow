@@ -145,6 +145,11 @@ const files = {
   "/app.js": ["app.js", "text/javascript"],
   "/pm.js": ["pm.js", "text/javascript"],
   "/lake.svg": ["lake.svg", "image/svg+xml"],
+  "/icon.png": ["icon.png", "image/png"],
+  "/manifest.webmanifest": [
+    "manifest.webmanifest",
+    "application/manifest+json",
+  ],
   "/style.css": ["style.css", "text/css"],
 };
 createServer(async (req, res) => {

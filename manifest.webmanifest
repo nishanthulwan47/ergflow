@@ -1,0 +1,9 @@
+{
+  "name": "Ergflow Training",
+  "short_name": "Ergflow",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f6fa",
+  "theme_color": "#191931",
+  "icons": [{"src":"/icon.png","sizes":"512x512","type":"image/png"}]
+}
