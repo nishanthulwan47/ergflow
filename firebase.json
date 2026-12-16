@@ -16,7 +16,7 @@
       },
       {
         "source": "**/*.@(js|css|svg|png|webmanifest)",
-        "headers": [{ "key": "Cache-Control", "value": "public,max-age=3600" }]
+        "headers": [{ "key": "Cache-Control", "value": "public,max-age=300,must-revalidate" }]
       }
     ]
   }
