@@ -1,0 +1,10 @@
+[
+ ["Support distance-based intervals","Allow work segments in meters with manual completion. Verify 5 × 500 m with 60 seconds between efforts and no final rest."],
+ ["Add Concept2 PM5 live metrics","Pair with a PM5 over Bluetooth on a supported platform. Display pace, distance, power and stroke rate. Verify reconnect on real equipment and retain manual mode."],
+ ["Build a mixed workout editor","Allow warm-up, repeated work and recovery blocks, and cool-down. Verify ordering, editing, deletion and total time after reload."],
+ ["Add optional account sync","Keep guest mode. Allow opt-in sync across two devices. Test account isolation, offline conflicts and deletion."],
+ ["Show progress in the logbook","Filter sessions by sport and date. Show weekly distance and training time. Include CSV export and verify totals against sample sessions."],
+ ["Deliver training plans from coaches","Let an athlete accept a coach invitation, receive a scheduled workout and share a result. Verify revoking access stops future sharing."],
+ ["Improve timer accessibility and recovery","Add optional audio cues and screen reader phase announcements. Restore an interrupted session after refresh and verify pause state."],
+ ["Deploy and test the public website","Configure HTTPS hosting after owner approval. Verify mobile navigation, direct workout links, keyboard access and the local data notice."]
+]
