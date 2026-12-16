@@ -142,7 +142,7 @@ function api(action, p, key) {
 const files = {
   "/": ["index.html", "text/html"],
   "/index.html": ["index.html", "text/html"],
-  "/app.js": ["app.js", "text/javascript"],
+  "/app.js": ["firebase-public/app.js", "text/javascript"],
   "/pm.js": ["pm.js", "text/javascript"],
   "/lake.svg": ["lake.svg", "image/svg+xml"],
   "/icon.png": ["icon.png", "image/png"],

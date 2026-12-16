@@ -5,7 +5,6 @@ import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { BleClient } from "@capacitor-community/bluetooth-le";
 let peripheral;
 window.nativeApp = {
-  guestOnly: !ERGFLOW_ORIGIN,
   async api(action, headers, data) {
     if (!ERGFLOW_ORIGIN)
       throw Error("Guest build. Sync requires a configured HTTPS server.");

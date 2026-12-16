@@ -1,4 +1,5 @@
 import { connect, disconnect } from "./pm.js";
+import { createAccount, deleteAccount, loadRecords, onUserChanged, resetPassword, saveRecord, signIn, signOutUser } from "./firebase-client.js";
 const $ = (selector) => document.querySelector(selector);
 const main = $("main"),
   storage = localStorage;
@@ -39,7 +40,8 @@ const id = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
     n.toString(16).padStart(2, "0"),
   ).join("");
-let key = storage.accountKey,
+let key = null,
+  firebaseUser = null,
   profile = { links: [] },
   session,
   timer,
@@ -67,10 +69,8 @@ if (!storage.guestData) {
 const records = () => read(bucket(), []);
 const notice = (msg) => ($("#notice").textContent = msg);
 function add(record) {
-  if (key !== storage.accountKey)
-    throw Error("Account changed. Reload before saving.");
   save(bucket(), [record, ...records()]);
-  if (key) sync();
+  if (firebaseUser) saveRecord(firebaseUser.uid, record).catch((e) => notice("Saved on this device. Cloud sync failed: " + e.message));
 }
 async function request(action, p = {}, credential = key) {
   const headers = {
@@ -115,110 +115,38 @@ async function sync(
   }
 }
 function account() {
-  if (window.ERG_STATIC_HOSTING) {
-    main.innerHTML = `<section class="panel"><small>Guest mode</small><h2>Your training stays on this device</h2><p>This Firebase edition saves workouts and results in this browser. Account sync and coach sharing require the full server setup.</p><a class="primary" href="#train">Choose a workout</a></section>`;
-    return;
-  }
-  if (window.nativeApp?.guestOnly) {
-    main.innerHTML =
-      "<article><h2>Guest mode</h2>This offline edition keeps workouts and results on your device. Use the logbook to export results.</article>";
-    return;
-  }
-  main.innerHTML = `<form><h2>Account</h2>${
-    key
-      ? `<p>Signed in on this browser. Save your private key to sign in on another device. Anyone with this key can access or delete your data.</p><details><summary>Show private account key</summary><code>${esc(key)}</code></details><button id="refresh" type="button" class="primary">Sync now</button><button type="button" id="logout">Sign out</button><button type="button" id="remove">Delete account</button>
- <h3>Coaching</h3><button id="invite" type="button">Create invitation</button><output id="code"></output><label>Invitation from your coach<input name="code" required pattern="[a-f0-9]{64}"></label><button class="primary">Accept invitation</button>`
-      : `<p>Guest records stay separate. Creating an account enables sync of new workouts and results to this server. Keep your private key safe. Lost keys cannot be recovered.</p><button type="button" class="primary" id="register">Create sync account</button><label>Existing account key<input name="secret" type="password" required pattern="[a-f0-9]{64}"></label><button>Sign in</button>`
-  }</form><div id="links"></div>`;
-  const form = $("form");
-  if (!key) {
-    const login = async (secret) => {
-      const data = await request("sync", { records: [] }, secret);
-      key = secret;
-      profile = data;
-      delete storage["accountData-session"];
-      save(bucket(), data.records);
-      storage.accountKey = key;
-      render();
+  if (firebaseUser) {
+    const user = firebaseUser;
+    main.innerHTML = `<section class="account-card"><small>ATHLETE ACCOUNT</small><h2>Welcome${user.displayName ? `, ${esc(user.displayName)}` : " back"}</h2><p>${esc(user.email)}</p><p>Your workouts and training log sync to your private account. Your account and profile appear in Firebase Authentication → Users; training records are under Firestore → users → your account ID → records.</p><div class="actions"><button id="refresh" class="primary">Sync this device</button><button id="logout">Sign out</button></div><details class="account-delete"><summary>Delete account and cloud data</summary><p>This permanently deletes your Firebase account, profile and synced training records. Local guest data on other devices is not affected.</p><button type="button" class="danger" id="delete-account">Permanently delete my account</button></details><p class="muted">Your records are private to this signed-in account.</p></section>`;
+    $("#logout").onclick = () => signOutUser();
+    $("#delete-account").onclick = async () => {
+      if (!confirm("Permanently delete your account, profile and all cloud training records? This cannot be undone.")) return;
+      try { await deleteAccount(); storage.removeItem("accountData"); notice("Account and cloud training data deleted."); }
+      catch (e) { notice(authError(e)); }
     };
-    $("#register").onclick = async () => {
-      const { secret } = await request("register");
-      await login(secret);
-    };
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      login(form.elements.secret.value);
+    $("#refresh").onclick = async () => {
+      try {
+        const cloud = await loadRecords(user.uid);
+        const merged = new Map([...cloud, ...read("guestData", []), ...read("accountData", [])].map((r) => [r.id, r]));
+        save("accountData", [...merged.values()]);
+        await Promise.all([...merged.values()].map((r) => saveRecord(user.uid, r)));
+        notice("Account synced. Your workouts and results are saved.");
+        render();
+      } catch (e) { notice("Cloud sync failed: " + e.message); }
     };
     return;
   }
-  $("#refresh").onclick = () => sync("sync", { records: records() }, true);
-  const logout = () => {
-    delete storage["accountData-session"];
-    delete storage.accountData;
-    delete storage.accountKey;
-    key = null;
-    profile = { links: [] };
-    render();
-  };
-  $("#logout").onclick = async () => {
-    if (
-      confirm("Have you saved your key? Sign out and clear this account cache?")
-    ) {
-      await request("sync", { records: records() });
-      logout();
-    }
-  };
-  $("#remove").onclick = async () => {
-    if (confirm("Permanently delete this account, results and connections?")) {
-      await request("delete");
-      logout();
-    }
-  };
-  $("#invite").onclick = async () =>
-    ($("#code").textContent =
-      "Single use · 24 hours · " + (await request("invite")).code);
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    sync("accept", { code: form.elements.code.value }, true);
-  };
-  for (const l of profile.links) {
-    const node = document.createElement("form"),
-      items = l.coaching ? plans() : logs();
-    node.innerHTML = `<h3>${l.coaching ? "Athlete" : "Coach"} · ${l.id.slice(0, 8)}</h3><button type="button">Revoke</button>${!l.connected ? "Invitation pending" : items.length ? `<label>${l.coaching ? "Workout" : "Result"}<select>${items.map((x, i) => `<option value="${i}">${esc(x.name)} · ${x.date ? day(x.date) : x.sport}</option>`).join("")}</select></label>${l.coaching ? '<label>Scheduled date<input type="date" required></label>' : ""}<button class="primary">${l.coaching ? "Assign workout" : "Share selected result"}</button>` : "Log a session to share it."}`;
-    node.querySelector("button").onclick = () => {
-      if (confirm("Remove connection and shared messages?"))
-        sync("revoke", { link: l.id }, true);
-    };
-    node.onsubmit = (e) => {
-      e.preventDefault();
-      const record = items[node.querySelector("select").value];
-      sync(
-        "send",
-        {
-          link: l.id,
-          record: { ...record, id: record.id || id() },
-          day: node.querySelector("input")?.value,
-        },
-        true,
-      );
-    };
-    for (const { day: date, record: r } of l.messages) {
-      const p = document.createElement("p");
-      p.textContent =
-        r.name +
-        " · " +
-        (date || day(r.date) + " · " + r.meters + " m · " + time(r.seconds));
-      if (date) {
-        const btn = document.createElement("button");
-        btn.textContent = "Start";
-        btn.onclick = () => start(r);
-        btn.type = "button";
-        p.append(btn);
-      }
-      node.append(p);
-    }
-    $("#links").append(node);
-  }
+  main.innerHTML = `<section class="account-card"><small>ERGflow account</small><h2>Sign in and keep your training with you</h2><p>Create an account to sync workouts and session results between devices. Guest training stays on this device until you sign in and sync.</p><div class="auth-tabs"><button id="show-signin" class="selected">Sign in</button><button id="show-signup">Create account</button></div><form id="auth-form"><label id="name-wrap" hidden>Your name<input name="name" autocomplete="name" maxlength="80"></label><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" autocomplete="current-password" minlength="8" required></label><button class="primary" id="submit-auth">Sign in</button><button type="button" class="text-button" id="forgot">Forgot password?</button></form><p class="muted">Account access uses Firebase Authentication. Workouts and results are stored in your private Firestore account.</p></section>`;
+  let mode = "signin";
+  const form = $("#auth-form");
+  const switchMode = (next) => { mode = next; $("#name-wrap").hidden = mode !== "signup"; $("#submit-auth").textContent = mode === "signup" ? "Create account" : "Sign in"; $("#show-signin").classList.toggle("selected", mode === "signin"); $("#show-signup").classList.toggle("selected", mode === "signup"); };
+  $("#show-signin").onclick = () => switchMode("signin");
+  $("#show-signup").onclick = () => switchMode("signup");
+  $("#forgot").onclick = async () => { const email = form.elements.email.value; if (!email) return notice("Enter your email first, then choose Forgot password."); try { await resetPassword(email); notice("Password reset email sent. Check your inbox."); } catch(e) { notice(e.message); } };
+  form.onsubmit = async (e) => { e.preventDefault(); try { if (mode === "signup") await createAccount(form.elements.email.value.trim(), form.elements.password.value, form.elements.name.value.trim()); else await signIn(form.elements.email.value.trim(), form.elements.password.value); } catch (err) { notice(authError(err)); } };
+}
+function authError(error) {
+  return ({ "auth/email-already-in-use": "That email already has an account. Sign in instead.", "auth/invalid-email": "Enter a valid email address.", "auth/weak-password": "Use a password with at least 8 characters.", "auth/invalid-credential": "Email or password is incorrect.", "auth/network-request-failed": "Network error. Check your connection and try again." })[error.code] || error.message || "Unable to complete sign in.";
 }
 const plans = () => [...records().filter((x) => x.blocks), ...samples];
 const logs = () =>
@@ -522,7 +450,7 @@ function render() {
   main.innerHTML =
     page === "train"
       ? "<h2>Workout library</h2>"
-      : `<section class="hero"><small>Row　/　Ski　/　Bike　/　Run</small><h1>Find your<br>rhythm.</h1><p>Build your own intervals, follow the timer and keep every session in one training log.</p><a href="#train">Start training　→</a> <a class="demo" href="#demo">Try PM5 demo</a></section><div class="row"><h2>Try a workout</h2><a href="#train">All workouts →</a></div>`;
+      : `<section class="hero"><div class="hero-copy"><span class="eyebrow">TRAINING BUILT AROUND YOUR ERG</span><h1>Every interval.<br><em>In your flow.</em></h1><p>Plan the work. Connect your PM5. See every session add up. Ergflow brings your RowErg, SkiErg and BikeErg training into one clear place.</p><div class="hero-actions"><a href="#train">Explore workouts <b>→</b></a><a class="demo" href="#demo">Try a live demo</a></div><div class="sport-strip"><span>ROW</span><i>·</i><span>SKI</span><i>·</i><span>BIKE</span><i>·</i><span>RUN</span></div></div><div class="hero-device"><div class="device-top"><span><i class="status-dot"></i> ERGFLOW SESSION</span><span>PM5 READY</span></div><div class="device-workout"><small>ROW · POWER INTERVALS</small><h2>5 × 500 m</h2><p>Round 03 <span>of 05</span></p><div class="interval-track"><i></i><i></i><i class="active"></i><i></i><i></i></div><div class="device-metrics"><div><small>PACE</small><b>1:52.4</b></div><div><small>RATE</small><b>26 <small>spm</small></b></div><div><small>POWER</small><b>248 <small>W</small></b></div></div><div class="device-footer"><span>REST IN 00:42</span><strong>‹‹‹‹‹‹‹</strong></div></div><div class="device-caption"><b>Built for your next split.</b><span>Three Concept2 ergs. One training log.</span></div></div></section><div class="trust-row"><span>YOUR TRAINING, ALL TOGETHER</span><span>Concept2 RowErg</span><span>SkiErg</span><span>BikeErg</span><span>iPhone companion in testing</span></div><div class="row"><div><small>YOUR NEXT SESSION</small><h2>Start with a plan that fits.</h2></div><a href="#train">Browse all workouts →</a></div>`;
   const grid = document.createElement("div");
   grid.className = "grid";
   main.append(grid);
@@ -538,14 +466,15 @@ function render() {
   if (page !== "train") {
     const section = document.createElement("section");
     section.innerHTML = `<div class="row"><h2>Your training</h2><label>Period <select id="period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label></div><div class="grid" id="stats"></div>
-   <h2>From the first interval to the logbook</h2><div class="grid">
+   <div class="feature-intro"><small>MADE FOR CONSISTENT TRAINING</small><h2>From first rep to long-term progress.</h2><p>Everything you need to plan, pace and review erg sessions. No clutter between you and the work.</p></div><div class="grid">
    <article><small>01 · Plan</small><h3>Mix time and distance</h3><p>Combine a warm-up, repeated efforts and a cool-down.</p><a href="#build">Build a workout →</a></article>
    <article><small>02 · Train</small><h3>Follow your PM5</h3><p>See pace, rate, distance and watts on a compatible device.</p><a href="#monitor">Open monitor →</a></article>
    <article><small>03 · Review</small><h3>Track your progress</h3><p>Compare weekly totals or export individual sessions.</p><a href="#log">Open logbook →</a></article></div>
    <h2>Common questions</h2>
-   <details><summary>Can I try it without a machine?</summary>Use the PM5 demo for simulated data, or start a workout and enter your distance manually.</details>
-   <details><summary>Does it work on iPhone?</summary>The website supports manual training. Real PM5 pairing on iPhone requires the native app, which is still in testing.</details>
-   <details><summary>Can a coach see my workouts?</summary>On a sync-enabled build, accept a coach invitation in Account and share individual results. Guest records stay on this device.</details>`;
+   <details><summary>Can I try it without a machine?</summary>Yes. Start a workout and follow the interval timer, or open the PM5 demo to preview live-style metrics.</details>
+   <details><summary>Does Ergflow connect to Concept2 PM5 monitors?</summary>The app reads live PM5 metrics from RowErg, SkiErg and BikeErg. Use the iPhone companion for Bluetooth pairing; iOS distribution and on-device testing are still in progress.</details>
+   <details><summary>Do I need an account?</summary>No. Guest workouts and results stay in this browser. Create a free account to sync them securely between devices.</details>
+   <details><summary>Where can I see registered accounts?</summary>Project owners can see account emails in Firebase Console → Authentication → Users. Workout profiles and records are stored in Firestore and restricted to their owner.</details>`;
     main.append(section);
     const stats = () => {
       const since = new Date();
@@ -583,7 +512,21 @@ window.onhashchange = () => {
 window.onunhandledrejection = (e) =>
   notice(e.reason.message || "Unable to complete request.");
 render();
-if (key) sync("sync", { records: records() }, location.hash === "#account");
+onUserChanged(async (user) => {
+  firebaseUser = user;
+  key = user?.uid || null;
+  if (user) {
+    try {
+      const cloud = await loadRecords(user.uid);
+      const merged = new Map([...cloud, ...read("guestData", []), ...read("accountData", [])].map((r) => [r.id, r]));
+      save("accountData", [...merged.values()]);
+      await Promise.all([...merged.values()].map((r) => saveRecord(user.uid, r)));
+    } catch (error) {
+      notice("Signed in, but cloud sync needs attention: " + error.message);
+    }
+  }
+  render();
+});
 
 function monitor() {
   main.innerHTML = `<section class="panel"><small>Live monitor</small><h2>Connect your PM5</h2>

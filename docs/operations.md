@@ -2,22 +2,22 @@
 
 [Home](../README.md) · [Privacy and API](architecture.md)
 
-## Firebase Hosting guest edition
+## Firebase Hosting with accounts
 
-Firebase Hosting can serve the app at a free `PROJECT_ID.web.app` address with HTTPS. This edition supports local workouts, the logbook and the simulated PM5 demo. It does not include account sync or coach sharing because Firebase Hosting is static and the current account API runs in the Node server. It also cannot pair an iPhone browser with a PM5. Build the native iOS app for Bluetooth.
+Firebase Hosting serves the web app from a `PROJECT_ID.web.app` address with HTTPS. Firebase Authentication provides email/password sign-up, sign-in and password reset. Cloud Firestore stores each user's profile and training records, while `firestore.rules` restricts reads and writes to the signed-in owner. The project's Authentication → Users screen is the user list for the project owner. The website does not provide a public user listing or admin page. Use the native iOS build for iPhone PM5 pairing.
 
-Create a Firebase project in the Firebase Console and enable Hosting. From the repository root, sign in with Firebase CLI and deploy the generated static folder.
+Create a Firebase project, enable Email/Password under Authentication → Sign-in method, create a production-mode Firestore database, and register a web app. Add the Firebase web configuration to `firebase-client.js`. Select a Firestore location carefully; it cannot be changed after database creation. From the repository root, sign in with Firebase CLI and deploy Hosting and Firestore rules.
 
 ```sh
 npm ci
 npx firebase-tools login
 npm run build:firebase
-npx firebase-tools deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
+npx firebase-tools deploy --only hosting,firestore:rules --project YOUR_FIREBASE_PROJECT_ID
 ```
 
-Firebase prints the HTTPS `web.app` address after deployment. Keep the generated folder out of commits. To use a custom domain, open Hosting in the Firebase Console, select **Add custom domain**, and follow its DNS instructions at the registrar. Wait until Firebase verifies the DNS records and provisions HTTPS before sharing the address. Do not replace those records with guessed values.
+Firebase prints the HTTPS `web.app` address after deployment. Keep the generated folder out of commits. To view accounts, use Firebase Console → Authentication → Users. To view training data, open Firestore → users. For local sign-up testing, add `localhost` to Authentication → Settings → Authorized domains if it is not already present. The project uses the Spark no-cost plan; stay within its quotas and review usage before expanding traffic.
 
-The Firebase project ID and Google sign-in are needed to publish. The current workspace has no Google Cloud login, so this repository is prepared for deployment, but no Firebase project or public site has been created.
+The Firebase web API key is public project configuration, not an administrative credential. Never add Firebase Admin SDK credentials or service-account keys to this repository or browser bundle.
 
 ## Local configuration
 

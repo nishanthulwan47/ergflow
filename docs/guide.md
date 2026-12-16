@@ -31,15 +31,16 @@ Open **Logbook**. Filter by activity or inclusive dates. Totals group matching s
 
 ## Sync across devices
 
-Account features require a server-enabled build. Guest records stay on their original device. They do not automatically move into an account.
+## Create an account and sync
 
-1. Open **Account → Create sync account**. Reveal the private key once and store it in a password manager. Anyone with this key controls the account. There is no password reset.
-2. On another device using the same server, enter that key under **Existing account key** and sign in. Never send the key to a coach.
-3. New records sync when saved. Choose **Sync now** to retrieve changes from another device or retry after a network failure. Keep the original device data until the other device shows the record.
-4. Sign out to clear the local account cache. Signing out needs a successful sync. **Delete account** permanently removes the server account, connections and messages. Other devices can retain local copies. Clear their site data separately. Preserve guest records before clearing site data.
+1. Open **Sign in → Create account**. Use an email address and a password with at least eight characters. Firebase Authentication creates the account; no custom key is exposed to the athlete.
+2. Sign in on another browser or iPhone build with the same email and password. Firestore records are scoped to the authenticated account ID.
+3. New workouts and session results sync when saved. **Sync this device** imports guest records and retries uploads. Keep the original browser data until you see the records in the signed-in account.
+4. Choose **Forgot password?** to get a reset email. Choose **Sign out** to end the session on this device. In the account screen, **Delete account and cloud data** permanently removes the Firebase account, profile and synced records; guest-only copies on other devices remain on those devices.
+5. To inspect accounts, project owners open Firebase Console → **Authentication → Users**. To inspect workouts, open **Firestore → users → [account ID] → records**. Security rules allow each athlete to access only their own documents; the console owner can inspect all data.
 
 ## Work with a coach
 
 The coach chooses **Create invitation** and sends the single-use code privately to one athlete. It expires in 24 hours. The athlete enters it under **Invitation from your coach**. Both parties use **Sync now** to refresh. Match the connection identifier before sharing.
 
-The coach selects a workout and date and taps **Assign workout**. The athlete opens Account, syncs and taps **Start** beside the assignment. After saving the session, the athlete selects the result and taps **Share selected result**. The coach sees it after syncing. This grants access only to selected results. **Revoke** removes the connection and its server messages. It cannot recall copies already viewed or exported.
+Coach invitations and shared results are not included in the Firebase account experience yet. The legacy Node API has a prototype workflow, but it is not connected to the hosted Firebase signup flow.

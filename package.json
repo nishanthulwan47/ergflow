@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs",
+    "start": "npm run build:firebase && node server.mjs",
     "test": "node --test",
-    "ios": "node prepare-ios.mjs && cap sync ios"
-    ,"build:firebase": "node scripts/build-firebase.mjs"
+    "ios": "node prepare-ios.mjs && cap sync ios",
+    "build:firebase": "node scripts/build-firebase.mjs"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.4.0",
@@ -15,7 +15,8 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.7.1",
-    "@capacitor/share": "^8.0.3"
+    "@capacitor/share": "^8.0.3",
+    "firebase": "^11.10.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",

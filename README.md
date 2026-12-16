@@ -16,7 +16,7 @@ npm start
 
 Open [the homepage](http://127.0.0.1:8080/). Choose **Workouts → Power intervals → Start workout**. Use **Complete distance** at the end of each effort. Choose **Finish** to end early and **Save result** to add the session to the logbook.
 
-The Node server handles both the website and optional accounts. Running from a file URL or a static host does not provide the account API. For local-only development the server uses a SQLite file in the working directory. Never commit this file.
+Firebase Hosting supports email/password sign-up and sign-in, password reset, per-user workout and result sync, and secure Firestore rules. Account emails are visible to the project owner at **Firebase Console → Authentication → Users**; workout profiles are in **Firestore → users**. No public user directory or admin endpoint is exposed. Guest workouts stay in the browser until an athlete signs in. The optional Node server remains for local development and its legacy coaching API.
 
 ## Documentation
 
@@ -28,6 +28,6 @@ The Node server handles both the website and optional accounts. Running from a f
 | Run automated tests and check real equipment | [Verification checklist](docs/testing.md) |
 | Deploy, back up, recover and roll back | [Operations](docs/operations.md) |
 
-To build a guest-only Firebase Hosting edition, run `npm run build:firebase`. Firebase project setup and deployment are covered in [Operations](docs/operations.md). Account sync and coach sharing require the Node API server.
+To build the Firebase Hosting edition, run `npm run build:firebase`. It bundles the Firebase SDK into the site. Deploy Hosting and the owner-only Firestore rules with Firebase CLI. Project setup, account inspection and deployment are covered in [Operations](docs/operations.md). Coach invitations and coach sharing are not enabled in the Firebase account flow yet.
 
 See [GitHub issues](https://github.com/nishanthulwan47/ergflow/issues) for current work. The original `issues.json` is a planning snapshot. Ergflow is an independent project. Live metrics are read-only. Machine programming, automatic PM5 result verification and leaderboards are outside this build.

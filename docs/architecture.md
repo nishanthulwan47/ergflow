@@ -8,13 +8,15 @@
 |---|---|
 | `index.html`, `style.css`, `lake.svg` | Responsive shell, navigation, layout and original illustration |
 | `app.js` | Hash routing, editor, timing, logbook, accounts, sharing and simulated monitor |
+| `firebase-client.js` | Firebase email/password auth and owner-scoped Firestore profile and workout records |
+| `firestore.rules` | Enforces authenticated owner-only reads and writes |
 | `pm.js` | Concept2 BLE notification decoding and web pairing |
 | `native.js` | Capacitor adapter for Bluetooth, HTTP, file shares and haptics |
 | `prepare-ios.mjs` | Bundle the same app for native iOS and copy static assets |
 | `server.mjs` | Static allowlist, security headers, account API and SQLite persistence |
 | `platform.test.mjs`, `smoke.py` | API and packet tests, browser scenarios and simulated pairing |
 
-The web application serves plain ES modules. Hash routes `#train`, `#build`, `#log`, `#account`, `#monitor` and `#demo` remain on the same HTML document. The iOS bundle registers the native bridge before importing the app. A server URL is optional for iOS.
+The web application uses hash routes `#train`, `#build`, `#log`, `#account`, `#monitor` and `#demo` on the same HTML document. Firebase Authentication manages email/password sessions. Firestore stores a profile at `users/{uid}` and workout plans and results at `users/{uid}/records/{recordId}`. Every user document path is protected by rules requiring the authenticated UID to equal the path UID. Owners can inspect users in the Firebase Console; there is no public account directory or admin endpoint. The Firebase Hosting build bundles the web SDK. The iOS bundle also bundles the SDK and uses the same Firebase project.
 
 ## Training engine
 
@@ -44,4 +46,4 @@ All API calls are JSON POSTs under `/api/`. Except for registration, the Authori
 
 Client-generated IDs make identical retries idempotent. Updates create copies. Sync merges distinct IDs. A reused ID with different serialized content causes HTTP 409 and rolls back the request. Export local results before investigating conflicts. A 401 indicates a rejected key, 403 a disallowed action, 413 an oversized payload. Records are limited to 8191 serialized characters and request bodies to two million characters. Large histories need pagination before scaling.
 
-SQLite stores plaintext training content. Transport security belongs at the HTTPS proxy. The account cache and guest data are separate. Deletion does not erase device caches elsewhere, previously shared exports or historical backups. The operator must define retention and privacy policies before public launch.
+Firestore stores athlete profile and training data. User-facing access is limited by rules; Firebase project owners have console-level access. Guest data and signed-in local caches remain in browser storage on each device. Signing out does not delete account data. Account deletion removes the user's Firestore records and profile, then deletes the Firebase Authentication account; local guest copies on other devices remain. The legacy SQLite coaching API stores plaintext training content and is not used by the Firebase Hosting account flow.

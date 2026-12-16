@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
+import { build } from "esbuild";
 
 const output = new URL("../firebase-public/", import.meta.url);
 await rm(output, { recursive: true, force: true });
@@ -6,7 +7,6 @@ await mkdir(output, { recursive: true });
 for (const file of [
   "index.html",
   "style.css",
-  "app.js",
   "pm.js",
   "lake.svg",
   "icon.png",
@@ -14,13 +14,11 @@ for (const file of [
 ]) {
   await cp(new URL(`../${file}`, import.meta.url), new URL(file, output));
 }
-const pagePath = new URL("index.html", output);
-const page = await readFile(pagePath, "utf8");
-await writeFile(
-  pagePath,
-  page.replace(
-    '<script type="module" src="app.js"></script>',
-    '<script>window.ERG_STATIC_HOSTING=true</script><script type="module" src="app.js"></script>',
-  ),
-);
-console.log("Firebase static guest build created in firebase-public/");
+await build({
+  entryPoints: [new URL("../app.js", import.meta.url).pathname],
+  outfile: new URL("app.js", output).pathname,
+  bundle: true,
+  format: "esm",
+  target: "safari15",
+});
+console.log("Firebase Hosting build created in firebase-public/");

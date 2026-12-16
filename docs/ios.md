@@ -16,7 +16,7 @@ open ios/App/App.xcodeproj
 
 Select **App → Signing & Capabilities**, choose your Apple team and enable automatic signing. The proposed identifier is `com.nishanthulwan.ergflow`. Confirm ownership before distribution. If it changes, update both the target and `capacitor.config.json`. Select the connected phone as the run destination, trust the Mac and enable Developer Mode if requested. Run with ⌘R.
 
-The default build is offline guest mode. To include account sync, first deploy the server. Run `ERGFLOW_ORIGIN=https://your-host.example npm run ios` with the actual HTTPS origin and no trailing slash. Rebuild from Xcode. Repeat the sync command after web code or plugin changes. Never ship private credentials in the bundle.
+The iOS build uses Firebase Authentication and Firestore for the same sign-in and training sync as the web app. PM5 pairing requires the native Bluetooth plugin and testing on a real iPhone with each machine. The Firebase web configuration is public app configuration; never ship Firebase Admin SDK service-account credentials in the bundle. Build with `npm run ios`, then open `ios/App/App.xcodeproj` in Xcode and select a signing team.
 
 ## Pair one monitor
 
