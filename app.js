@@ -385,7 +385,8 @@ function train() {
   $("#connect").onclick = () =>
     connect((msg) => {
       if ($("#metrics")) $("#metrics").textContent = msg;
-    });
+    }, s.plan.sport);
+  if (s.plan.sport === "Run") $("#connect").hidden = true;
   $("#sound").onchange = () => {
     audio ??= new AudioContext();
     audio.resume();
@@ -509,6 +510,8 @@ function render() {
   session = read(sessionKey(), null);
   scrollTo(0, 0);
   if (session) return train();
+  disconnect();
+  if (page === "monitor") return monitor();
   if (page === "account") return account();
   if (page === "log") return logbook();
   if (page === "build") return edit();
@@ -543,3 +546,37 @@ window.onunhandledrejection = (e) =>
   notice(e.reason.message || "Unable to complete request.");
 render();
 if (key) sync("sync", { records: records() }, location.hash === "#account");
+
+function monitor() {
+  main.innerHTML = `<section class="panel"><small>Live monitor</small><h2>Connect your PM5</h2>
+ <label>Machine<select id="machine"><option value="Row">RowErg</option><option value="Ski">SkiErg</option><option value="Bike">BikeErg</option></select></label>
+ <p>On the PM5, select Connect. Choose the matching monitor number here. Keep this screen open during training.</p>
+ <button id="pair" class="primary">Connect PM5</button><button id="stop">Disconnect</button>
+ <p role="status" id="status">Ready to pair</p>
+ <div class="live">${["Distance", "Pace", "Rate", "Power"].map((name) => `<div><small>${name}</small><strong id="${name.toLowerCase()}">—</strong></div>`).join("")}</div>
+ <p>Live display only. For a saved workout, start a session in Workouts and connect there.</p><a href="#train">Workouts →</a></section>`;
+  const reset = () => {
+    disconnect();
+    $("#status").textContent = "Disconnected";
+    for (const el of document.querySelectorAll(".live strong"))
+      el.textContent = "—";
+  };
+  $("#stop").onclick = reset;
+  $("#machine").onchange = reset;
+  $("#pair").onclick = () => {
+    reset();
+    const status = $("#status");
+    connect(
+      (msg) => {
+        if (!msg.includes(" m ·") && !/^[0-9]/.test(msg))
+          status.textContent = msg;
+      },
+      $("#machine").value,
+      (metrics) => {
+        status.textContent = "Connected";
+        for (const [name, value] of Object.entries(metrics))
+          $("#" + name).textContent = value;
+      },
+    );
+  };
+}

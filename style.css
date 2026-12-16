@@ -255,3 +255,23 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
     env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
+.live {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.live div {
+  padding: 18px 4px;
+  background: #191931;
+  color: white;
+  border-radius: 14px;
+}
+.live small {
+  color: #ffbc98;
+}
+.live strong {
+  display: block;
+  font-size: clamp(17px, 4vw, 28px);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}

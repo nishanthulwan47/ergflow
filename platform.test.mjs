@@ -81,3 +81,15 @@ test("account boundaries and coaching lifecycle", async (t) => {
   await post("delete", a);
   await post("sync", a, { records: [] }, 401);
 });
+test("RowErg, SkiErg and BikeErg units and truncated packets", () => {
+  const v = new DataView(new ArrayBuffer(20));
+  v.setUint16(3, 5000, true);
+  v.setUint8(5, 80);
+  v.setUint16(7, 12000, true);
+  assert.deepEqual(decode("0032", v, "Bike"), {
+    rate: "80 rpm",
+    pace: "3:20 /1000 m",
+  });
+  assert.equal(decode("0032", v, "Ski").pace, "2:00 /500 m");
+  assert.deepEqual(decode("0032", new DataView(new ArrayBuffer(1))), {});
+});

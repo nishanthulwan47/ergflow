@@ -26,13 +26,19 @@ window.nativeApp = {
     });
     await Share.share({ files: [uri] });
   },
-  async connect(service, characteristics, update, ended) {
+  async connect(service, characteristics, update, ended, valid) {
     await BleClient.initialize();
     const { deviceId } = await BleClient.requestDevice({ namePrefix: "PM5" });
+    if (!valid()) return;
     await BleClient.connect(deviceId, () => {
+      if (!valid()) return;
       peripheral = null;
       ended();
     });
+    if (!valid()) {
+      await BleClient.disconnect(deviceId);
+      return;
+    }
     peripheral = deviceId;
     for (const c of characteristics)
       await BleClient.startNotifications(deviceId, service, c, (v) =>
