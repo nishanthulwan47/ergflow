@@ -2,6 +2,23 @@
 
 [Home](../README.md) · [Privacy and API](architecture.md)
 
+## Firebase Hosting guest edition
+
+Firebase Hosting can serve the app at a free `PROJECT_ID.web.app` address with HTTPS. This edition supports local workouts, the logbook and the simulated PM5 demo. It does not include account sync or coach sharing because Firebase Hosting is static and the current account API runs in the Node server. It also cannot pair an iPhone browser with a PM5. Build the native iOS app for Bluetooth.
+
+Create a Firebase project in the Firebase Console and enable Hosting. From the repository root, sign in with Firebase CLI and deploy the generated static folder.
+
+```sh
+npm ci
+npx firebase-tools login
+npm run build:firebase
+npx firebase-tools deploy --only hosting --project YOUR_FIREBASE_PROJECT_ID
+```
+
+Firebase prints the HTTPS `web.app` address after deployment. Keep the generated folder out of commits. To use a custom domain, open Hosting in the Firebase Console, select **Add custom domain**, and follow its DNS instructions at the registrar. Wait until Firebase verifies the DNS records and provisions HTTPS before sharing the address. Do not replace those records with guessed values.
+
+The Firebase project ID and Google sign-in are needed to publish. The current workspace has no Google Cloud login, so this repository is prepared for deployment, but no Firebase project or public site has been created.
+
 ## Local configuration
 
 Node 24 serves the UI and API on `127.0.0.1:8080` by default. Override `HOST`, `PORT` and `DB_PATH` as needed. Choose a private writable database directory. Use `:memory:` only for tests. Keep one server instance per SQLite database. The frontend needs no external CDN.

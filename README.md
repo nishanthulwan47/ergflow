@@ -28,4 +28,6 @@ The Node server handles both the website and optional accounts. Running from a f
 | Run automated tests and check real equipment | [Verification checklist](docs/testing.md) |
 | Deploy, back up, recover and roll back | [Operations](docs/operations.md) |
 
+To build a guest-only Firebase Hosting edition, run `npm run build:firebase`. Firebase project setup and deployment are covered in [Operations](docs/operations.md). Account sync and coach sharing require the Node API server.
+
 See [GitHub issues](https://github.com/nishanthulwan47/ergflow/issues) for current work. The original `issues.json` is a planning snapshot. Ergflow is an independent project. Live metrics are read-only. Machine programming, automatic PM5 result verification and leaderboards are outside this build.

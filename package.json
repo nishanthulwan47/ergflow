@@ -7,6 +7,7 @@
     "start": "node server.mjs",
     "test": "node --test",
     "ios": "node prepare-ios.mjs && cap sync ios"
+    ,"build:firebase": "node scripts/build-firebase.mjs"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.4.0",
