@@ -115,6 +115,10 @@ async function sync(
   }
 }
 function account() {
+  if (window.ERG_STATIC_HOSTING) {
+    main.innerHTML = `<section class="panel"><small>Guest mode</small><h2>Your training stays on this device</h2><p>This Firebase edition saves workouts and results in this browser. Account sync and coach sharing require the full server setup.</p><a class="primary" href="#train">Choose a workout</a></section>`;
+    return;
+  }
   if (window.nativeApp?.guestOnly) {
     main.innerHTML =
       "<article><h2>Guest mode</h2>This offline edition keeps workouts and results on your device. Use the logbook to export results.</article>";
