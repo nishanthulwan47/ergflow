@@ -1,77 +1,545 @@
-const main=document.querySelector('main')
-const read=k=>JSON.parse(localStorage.getItem(k)||'[]')
-const custom=read('ergflow-plans'), logs=read('ergflow-results')
-const plans=[...custom,['Power intervals','Row',6,120,60],['Aerobic base','Bike',1,1800,0],['Sprint repeats','Ski',8,30,30],['Tempo run','Run',3,360,90]]
-const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;')
-const time=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
-const duration=([,,n,w,r])=>n*w+(n-1)*r
-let interval,active=false
-function render(){
- clearInterval(interval)
- active=false
- const page=location.hash.slice(1)
- if(page==='build'){
- main.innerHTML=`<form><h2>Create workout</h2><label>Workout name<input name="title" maxlength="60" required pattern=".*\\S.*"></label><label>Activity<select name="sport"><option>Row</option><option>Ski</option><option>Bike</option><option>Run</option></select></label>
- ${[['Rounds',5,1,100],['Work in seconds',120,1,7200],['Rest between rounds in seconds',60,0,3600]].map(([label,v,min,max],i)=>`<label>${label}<input name="v${i}" type="number" required min="${min}" max="${max}" value="${v}"></label>`).join('')}
- <button class="primary">Save workout</button><a href="#train">Cancel</a></form>`
- main.querySelector('form').onsubmit=e=>{
- e.preventDefault()
- const [name,sport,...values]=new FormData(e.target).values()
- const plan=[name.trim(),sport,...values.map(Number)]
- custom.unshift(plan)
- localStorage.setItem('ergflow-plans',JSON.stringify(custom))
- plans.unshift(plan)
- location.hash='train'
- }
- }else if(page==='log'){
- main.innerHTML='<h2>Training log</h2>'+ (logs.length?logs.map(([name,sport,date,seconds,meters])=>`<article><small>${sport} · ${new Date(date).toLocaleDateString()}</small><h3>${escapeText(name)}</h3>${time(seconds)} elapsed ${meters?' · '+meters+' m':''}</article>`).join(''):'<p>Your first saved session will appear here.</p><a class="primary" href="#train">Choose a workout →</a>')
- }else{
- main.innerHTML=page==='train'?'<h2>Workout library</h2>':`<section class="hero"><small>Row　/　Ski　/　Bike　/　Run</small><h1>Find your<br>rhythm.</h1><p>Build your own intervals, follow the timer and keep every session in one training log.</p><a href="#train">Start training　→</a></section><h2>Try a workout</h2>`
- main.innerHTML+='<div class="grid">'+plans.map(([name,sport,n,w,r],i)=>`<article><small>${sport} · ${time(duration(plans[i]))}</small><h3>${escapeText(name)}</h3><p>${n} × ${time(w)} work ${n>1?' · '+time(r)+' rest':''}</p><div class="bars">${'<i></i>'.repeat(Math.min(n,12)*2-1)}</div><button onclick="run(${i})">▶　Start workout</button></article>`).join('')+'</div>'
- }
- scrollTo(0,0)
+import { connect, disconnect } from "./pm.js";
+const $ = (selector) => document.querySelector(selector);
+const main = $("main"),
+  storage = localStorage;
+const read = (key, fallback) =>
+  JSON.parse(storage.getItem(key) ?? JSON.stringify(fallback));
+const save = (key, value) => storage.setItem(key, JSON.stringify(value));
+const esc = (x) =>
+  String(x)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const time = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const sports = ["Row", "Ski", "Bike", "Run"];
+const options = (list, current) =>
+  list
+    .map((x) => `<option ${x === current ? "selected" : ""}>${x}</option>`)
+    .join("");
+const block = (
+  count = 5,
+  value = 120,
+  rest = 60,
+  unit = "s",
+  phase = "Work",
+) => ({ phase, count, value, rest, unit });
+const sample = (name, sport, ...args) => ({
+  name,
+  sport,
+  blocks: [block(...args)],
+});
+const samples = [
+  sample("Power intervals", "Row", 5, 500, 60, "m"),
+  sample("Aerobic base", "Bike", 1, 1800, 0),
+  sample("Sprint repeats", "Ski", 8, 30, 30),
+  sample("Tempo run", "Run", 3, 360, 90),
+];
+const id = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+let key = storage.accountKey,
+  profile = { links: [] },
+  session,
+  timer,
+  audio;
+const bucket = () => (key ? "accountData" : "guestData");
+window.addEventListener("storage", (e) => {
+  if (!e.key || e.key === "accountKey") location.reload();
+});
+if (!storage.guestData) {
+  save("guestData", [
+    ...read("ergflow-plans", []).map(([n, s, ...args]) => ({
+      ...sample(n, s, ...args),
+      id: id(),
+    })),
+    ...read("ergflow-results", []).map(([name, sport, date, seconds, m]) => ({
+      id: id(),
+      name,
+      sport,
+      date,
+      seconds,
+      meters: Number(m),
+    })),
+  ]);
 }
-function run(i){
- const plan=plans[i],[name,sport,n,w,r]=plan,total=duration(plan)
- let start=Date.now(),elapsed=0,paused=false
- active=true
- main.innerHTML=`<div class="panel"><small>${sport}</small><h2>${escapeText(name)}</h2><b></b><h1></h1><button class="primary">Pause</button><button>Finish</button></div>`
- scrollTo(0,0)
- const [toggle,end]=main.querySelectorAll('button')
- function tick(){
- if(paused)return
- elapsed=Math.min(total,Math.floor((Date.now()-start)/1000))
- if(elapsed>=total)return finish()
- const offset=elapsed%(w+r)
- main.querySelector('b').textContent=(offset<w?'Work':'Rest')+' · Round '+(1+Math.floor(elapsed/(w+r)))+' of '+n
- main.querySelector('h1').textContent=time((offset<w?w:w+r)-offset)
- }
- function finish(){
- clearInterval(interval)
- main.innerHTML=`<form><h2>Session summary</h2><p>${escapeText(name)} · ${time(elapsed)} elapsed including rest</p><label>Distance in meters (optional)<input type="number" min="0" name="meters"></label><button class="primary">Save result</button><button type="button" onclick="render()">Discard</button></form>`
- main.querySelector('form').onsubmit=e=>{
- e.preventDefault()
- logs.unshift([name,sport,Date.now(),elapsed,e.target.meters.value])
- localStorage.setItem('ergflow-results',JSON.stringify(logs))
- active=false
- location.hash='log'
- }
- }
- toggle.onclick=()=>{
- if(paused)start+=Date.now()-paused
- paused=paused?false:Date.now()
- toggle.textContent=paused?'Resume':'Pause'
- }
- end.onclick=finish
- interval=setInterval(tick,150)
- tick()
+const records = () => read(bucket(), []);
+const notice = (msg) => ($("#notice").textContent = msg);
+function add(record) {
+  if (key !== storage.accountKey)
+    throw Error("Account changed. Reload before saving.");
+  save(bucket(), [record, ...records()]);
+  if (key) sync();
 }
-window.onhashchange=render
-window.onbeforeunload=e=>{if(active)e.preventDefault()}
-render()
-document.addEventListener('click',e=>{
- if(active && e.target.closest('a')){
- if(!confirm('Discard this session and leave?'))e.preventDefault()
- else render()
- }
-})
+async function request(action, p = {}, credential = key) {
+  const headers = {
+    Authorization: credential || "",
+    "Content-Type": "application/json",
+  };
+  const res = window.nativeApp
+    ? await window.nativeApp.api(action, headers, p)
+    : await fetch("/api/" + action, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(p),
+      });
+  if (!res.ok)
+    throw Error(
+      {
+        401: "Account key rejected.",
+        409: "Expired invitation or conflicting record. Local records retained.",
+        403: "Sharing permission revoked.",
+        413: "Sync limit reached. Export your records.",
+      }[res.status] || "Server unavailable or invalid request.",
+    );
+  return res.json();
+}
+async function sync(
+  action = "sync",
+  payload = { records: records() },
+  refresh = false,
+) {
+  const owner = key;
+  try {
+    const data = await request(action, payload);
+    if (!owner || key !== owner || owner !== storage.accountKey) return;
+    profile = data;
+    const merged = new Map(
+      [...data.records, ...records()].map((r) => [r.id, r]),
+    );
+    save(bucket(), [...merged.values()].reverse());
+    if (refresh && location.hash === "#account") render();
+  } catch (e) {
+    notice(e.message + " Retry from Account.");
+  }
+}
+function account() {
+  if (window.nativeApp?.guestOnly) {
+    main.innerHTML =
+      "<article><h2>Guest mode</h2>This offline edition keeps workouts and results on your device. Use the logbook to export results.</article>";
+    return;
+  }
+  main.innerHTML = `<form><h2>Account</h2>${
+    key
+      ? `<p>Signed in on this browser. Save your private key to sign in on another device. Anyone with this key can access or delete your data.</p><details><summary>Show private account key</summary><code>${esc(key)}</code></details><button id="refresh" type="button" class="primary">Sync now</button><button type="button" id="logout">Sign out</button><button type="button" id="remove">Delete account</button>
+ <h3>Coaching</h3><button id="invite" type="button">Create invitation</button><output id="code"></output><label>Invitation from your coach<input name="code" required pattern="[a-f0-9]{64}"></label><button class="primary">Accept invitation</button>`
+      : `<p>Guest records stay separate. Creating an account enables sync of new workouts and results to this server. Keep your private key safe. Lost keys cannot be recovered.</p><button type="button" class="primary" id="register">Create sync account</button><label>Existing account key<input name="secret" type="password" required pattern="[a-f0-9]{64}"></label><button>Sign in</button>`
+  }</form><div id="links"></div>`;
+  const form = $("form");
+  if (!key) {
+    const login = async (secret) => {
+      const data = await request("sync", { records: [] }, secret);
+      key = secret;
+      profile = data;
+      delete storage["accountData-session"];
+      save(bucket(), data.records);
+      storage.accountKey = key;
+      render();
+    };
+    $("#register").onclick = async () => {
+      const { secret } = await request("register");
+      await login(secret);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      login(form.elements.secret.value);
+    };
+    return;
+  }
+  $("#refresh").onclick = () => sync("sync", { records: records() }, true);
+  const logout = () => {
+    delete storage["accountData-session"];
+    delete storage.accountData;
+    delete storage.accountKey;
+    key = null;
+    profile = { links: [] };
+    render();
+  };
+  $("#logout").onclick = async () => {
+    if (
+      confirm("Have you saved your key? Sign out and clear this account cache?")
+    ) {
+      await request("sync", { records: records() });
+      logout();
+    }
+  };
+  $("#remove").onclick = async () => {
+    if (confirm("Permanently delete this account, results and connections?")) {
+      await request("delete");
+      logout();
+    }
+  };
+  $("#invite").onclick = async () =>
+    ($("#code").textContent =
+      "Single use · 24 hours · " + (await request("invite")).code);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    sync("accept", { code: form.elements.code.value }, true);
+  };
+  for (const l of profile.links) {
+    const node = document.createElement("form"),
+      items = l.coaching ? plans() : logs();
+    node.innerHTML = `<h3>${l.coaching ? "Athlete" : "Coach"} · ${l.id.slice(0, 8)}</h3><button type="button">Revoke</button>${!l.connected ? "Invitation pending" : items.length ? `<label>${l.coaching ? "Workout" : "Result"}<select>${items.map((x, i) => `<option value="${i}">${esc(x.name)} · ${x.date ? day(x.date) : x.sport}</option>`).join("")}</select></label>${l.coaching ? '<label>Scheduled date<input type="date" required></label>' : ""}<button class="primary">${l.coaching ? "Assign workout" : "Share selected result"}</button>` : "Log a session to share it."}`;
+    node.querySelector("button").onclick = () => {
+      if (confirm("Remove connection and shared messages?"))
+        sync("revoke", { link: l.id }, true);
+    };
+    node.onsubmit = (e) => {
+      e.preventDefault();
+      const record = items[node.querySelector("select").value];
+      sync(
+        "send",
+        {
+          link: l.id,
+          record: { ...record, id: record.id || id() },
+          day: node.querySelector("input")?.value,
+        },
+        true,
+      );
+    };
+    for (const { day: date, record: r } of l.messages) {
+      const p = document.createElement("p");
+      p.textContent =
+        r.name +
+        " · " +
+        (date || day(r.date) + " · " + r.meters + " m · " + time(r.seconds));
+      if (date) {
+        const btn = document.createElement("button");
+        btn.textContent = "Start";
+        btn.onclick = () => start(r);
+        btn.type = "button";
+        p.append(btn);
+      }
+      node.append(p);
+    }
+    $("#links").append(node);
+  }
+}
+const plans = () => [...records().filter((x) => x.blocks), ...samples];
+const logs = () =>
+  records()
+    .filter((x) => !x.blocks)
+    .sort((a, b) => b.date - a.date);
+function total(blocks) {
+  let seconds = 0,
+    meters = 0;
+  for (const b of blocks) {
+    seconds += (b.count - 1) * b.rest;
+    if (b.unit === "m") meters += b.value * b.count;
+    else seconds += b.value * b.count;
+  }
+  return meters ? meters + " m + " + time(seconds) + " timed" : time(seconds);
+}
+function edit(plan = sample("", "Row")) {
+  main.innerHTML = `<form class="wide"><h2>Build a workout</h2><label>Workout name<input required maxlength="60" name="title" value="${esc(plan.name)}"></label><label>Activity<select name="sport">${options(sports, plan.sport)}</select></label><div id="blocks"></div><button type="button" id="plus">＋ Add block</button><output></output><button class="primary">Save workout</button><a href="#train">Cancel</a></form>`;
+  const form = $("form"),
+    container = $("#blocks");
+  const get = () =>
+    Array.from(container.children, (el) =>
+      Object.fromEntries(
+        [...el.querySelectorAll("input,select")].map((x) => [
+          x.name,
+          x.tagName === "INPUT" ? Number(x.value) : x.value,
+        ]),
+      ),
+    );
+  function update() {
+    $("output").textContent = "Total · " + total(get());
+    $("#plus").disabled = container.children.length >= 30;
+  }
+  function insert(b) {
+    const row = document.createElement("fieldset");
+    row.innerHTML = `<legend>Training block</legend><div class="wrap"><label>Phase<select name="phase">${options(["Warm-up", "Work", "Cool-down"], b.phase)}</select></label>
+ ${[
+   ["count", "Rounds", 1, 100],
+   ["value", "Target", 1, 100000],
+   ["rest", "Rest (s)", 0, 3600],
+ ]
+   .map(
+     ([name, label, min, max]) =>
+       `<label>${label}<input name="${name}" type="number" min="${min}" max="${max}" value="${b[name]}" required></label>`,
+   )
+   .join("")}
+ <label>Unit<select name="unit">${options(["s", "m"], b.unit)}</select></label></div><button type="button">Move up</button><button type="button">Move down</button><button type="button">Remove</button>`;
+    const [up, down, remove] = row.querySelectorAll("button");
+    up.onclick = () => {
+      if (row.previousElementSibling)
+        container.insertBefore(row, row.previousElementSibling);
+    };
+    down.onclick = () => {
+      if (row.nextElementSibling)
+        container.insertBefore(row.nextElementSibling, row);
+    };
+    remove.onclick = () => {
+      if (container.children.length > 1) row.remove();
+      update();
+    };
+    container.append(row);
+    update();
+  }
+  plan.blocks.forEach(insert);
+  $("#plus").onclick = () => insert(block(1, 60, 0));
+  form.oninput = update;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const name = form.elements.title.value.trim();
+    if (!name) return notice("Enter a workout name.");
+    add({ id: id(), name, sport: form.elements.sport.value, blocks: get() });
+    go("train");
+  };
+}
+function day(date) {
+  const d = new Date(date);
+  return new Date(+d - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+}
+function logbook() {
+  main.innerHTML = `<h2>Training log</h2><div class="wrap"><label>Activity<select>${options(["All", ...sports])}</select></label><label>From<input id="from" type="date"></label><label>Through<input id="to" type="date"></label><button class="primary">Export CSV</button></div><div id="summary"></div>`;
+  function filter() {
+    const rows = logs().filter(
+      (r) =>
+        ($("select").value === "All" || r.sport === $("select").value) &&
+        day(r.date) >= $("#from").value &&
+        day(r.date) <= ($("#to").value || "9999"),
+    );
+    const weeks = new Map();
+    for (const r of rows) {
+      const d = new Date(r.date);
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      const monday = day(d);
+      if (!weeks.has(monday)) weeks.set(monday, { meters: 0, seconds: 0 });
+      const w = weeks.get(monday);
+      w.meters += r.meters;
+      w.seconds += r.seconds;
+    }
+    $("#summary").innerHTML =
+      [...weeks]
+        .map(
+          ([date, w]) =>
+            `<h3>Week of ${date} · ${w.meters} m · ${time(w.seconds)}</h3>`,
+        )
+        .join("") +
+        rows
+          .map(
+            (r) =>
+              `<article><small>${r.sport} · ${day(r.date)}</small><h3>${esc(r.name)}</h3>${time(r.seconds)} elapsed · ${r.meters} m</article>`,
+          )
+          .join("") || "<p>No sessions match these filters.</p>";
+    $("main button").onclick = () => {
+      const a = document.createElement("a");
+      const csv = [
+        "Date,Activity,Workout,Seconds,Meters",
+        ...rows.map((r) =>
+          [
+            day(r.date),
+            r.sport,
+            '"' +
+              r.name.replace(/^\s*[=+@-]/, "'" + "$&").replaceAll('"', '""') +
+              '"',
+            r.seconds,
+            r.meters,
+          ].join(","),
+        ),
+      ].join("\r\n");
+      if (window.nativeApp) return window.nativeApp.export(csv);
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "ergflow.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+  }
+  $("main").onchange = filter;
+  filter();
+}
+const sessionKey = () => bucket() + "-session";
+function start(plan) {
+  session = {
+    plan,
+    index: 0,
+    round: 1,
+    rest: false,
+    elapsed: 0,
+    began: Date.now(),
+    meters: 0,
+    paused: false,
+    done: false,
+  };
+  persist();
+  render();
+}
+function persist() {
+  save(sessionKey(), session);
+}
+function clear() {
+  clearInterval(timer);
+  disconnect();
+  storage.removeItem(sessionKey());
+  session = null;
+}
+function train() {
+  const s = session;
+  if (s.done) return finish();
+  main.innerHTML = `<div class="panel"><small>${s.plan.sport}</small><h2>${esc(s.plan.name)}</h2><b aria-live="polite"></b><h1></h1><p></p><button class="primary" id="pause"></button><button id="next">Complete distance</button><button id="end">Finish</button><hr><label><input type="checkbox" id="sound"> Audio cues</label><button id="connect">Connect PM5</button><output id="metrics"></output></div>`;
+  $("#connect").onclick = () =>
+    connect((msg) => {
+      if ($("#metrics")) $("#metrics").textContent = msg;
+    });
+  $("#sound").onchange = () => {
+    audio ??= new AudioContext();
+    audio.resume();
+    cue();
+  };
+  function cue() {
+    window.nativeApp?.cue();
+    if ($("#sound")?.checked && audio) {
+      const osc = audio.createOscillator();
+      osc.connect(audio.destination);
+      osc.start();
+      osc.stop(audio.currentTime + 0.13);
+    }
+  }
+  const current = () => s.plan.blocks[s.index];
+  function advance(ms) {
+    const b = current();
+    s.elapsed += ms;
+    s.began += ms;
+    if (!s.rest && b.unit === "m") s.meters += b.value;
+    if (s.round === b.count) {
+      s.index++;
+      s.round = 1;
+    } else if (!s.rest && b.rest) s.rest = true;
+    else {
+      s.rest = false;
+      s.round++;
+    }
+    s.done = !current();
+    persist();
+  }
+  function tick() {
+    let changed = false;
+    while (!s.done) {
+      const b = current(),
+        ms = (s.paused || Date.now()) - s.began;
+      const distance = !s.rest && b.unit === "m",
+        duration = (s.rest ? b.rest : b.value) * 1000;
+      if (!distance && ms >= duration) {
+        advance(duration);
+        changed = true;
+        continue;
+      }
+      const phase =
+        (s.paused ? "Paused · " : "") +
+        (s.rest ? "Rest" : b.phase) +
+        " · Round " +
+        s.round +
+        " of " +
+        b.count +
+        " · Block " +
+        (s.index + 1);
+      if ($("b").textContent !== phase) $("b").textContent = phase;
+      $("h1").textContent = distance
+        ? b.value + " m"
+        : time(Math.ceil((duration - ms) / 1000));
+      $("main p").textContent =
+        time(Math.floor((s.elapsed + ms) / 1000)) + " elapsed";
+      $("#pause").textContent = s.paused ? "Resume" : "Pause";
+      $("#next").hidden = !distance || !!s.paused;
+      break;
+    }
+    if (changed) cue();
+    if (s.done) finish();
+  }
+  $("#pause").onclick = () => {
+    if (s.paused) {
+      s.began += Date.now() - s.paused;
+      s.paused = false;
+    } else s.paused = Date.now();
+    persist();
+    tick();
+  };
+  $("#next").onclick = () => {
+    advance(Date.now() - s.began);
+    cue();
+    tick();
+  };
+  $("#end").onclick = () => {
+    s.elapsed += (s.paused || Date.now()) - s.began;
+    s.done = true;
+    persist();
+    finish();
+  };
+  timer = setInterval(tick, 250);
+  tick();
+}
+function finish() {
+  clearInterval(timer);
+  disconnect();
+  const { plan, elapsed, meters } = session,
+    seconds = Math.floor(elapsed / 1000);
+  main.innerHTML = `<form><h2>Session summary</h2><p>${esc(plan.name)} · ${time(seconds)} including rest</p><label>Total distance (m)<input type="number" min="0" max="100000000" value="${meters}"></label><button class="primary">Save result</button><button type="button">Discard</button></form>`;
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    add({
+      id: id(),
+      name: plan.name,
+      sport: plan.sport,
+      date: Date.now(),
+      seconds,
+      meters: Number($("input").value),
+    });
+    clear();
+    go("log");
+  };
+  $("form button[type=button]").onclick = () => {
+    clear();
+    render();
+  };
+}
+function go(page) {
+  if (location.hash === "#" + page) render();
+  else location.hash = page;
+}
+function render() {
+  clearInterval(timer);
+  notice("");
+  main.onchange = null;
+  const page = location.hash.slice(1);
+  session = read(sessionKey(), null);
+  scrollTo(0, 0);
+  if (session) return train();
+  if (page === "account") return account();
+  if (page === "log") return logbook();
+  if (page === "build") return edit();
+  main.innerHTML =
+    page === "train"
+      ? "<h2>Workout library</h2>"
+      : `<section class="hero"><small>Row　/　Ski　/　Bike　/　Run</small><h1>Find your<br>rhythm.</h1><p>Build your own intervals, follow the timer and keep every session in one training log.</p><a href="#train">Start training　→</a></section><h2>Try a workout</h2>`;
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  main.append(grid);
+  plans().forEach((plan) => {
+    const card = document.createElement("article");
+    card.innerHTML = `<small>${plan.sport} · ${total(plan.blocks)}</small><h3>${esc(plan.name)}</h3>${plan.blocks.map((b) => `<p>${b.phase} · ${b.count} × ${b.value} ${b.unit} ${b.count > 1 ? " · " + time(b.rest) + " rest" : ""}</p>`).join("")}<button>▶ Start workout</button><button>Edit a copy</button>`;
+
+    const [run, copy] = card.querySelectorAll("button");
+    run.onclick = () => start(plan);
+    copy.onclick = () => edit(plan);
+    grid.append(card);
+  });
+}
+document.addEventListener("click", (e) => {
+  if (session && e.target.closest("a")) {
+    if (!confirm("Discard this session?")) return e.preventDefault();
+    clear();
+    render();
+  }
+});
+window.onhashchange = () => {
+  if (!session) render();
+};
+window.onunhandledrejection = (e) =>
+  notice(e.reason.message || "Unable to complete request.");
+render();
+if (key) sync("sync", { records: records() }, location.hash === "#account");
