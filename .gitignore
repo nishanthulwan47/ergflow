@@ -1,0 +1,10 @@
+ergflow.sqlite*
+node_modules/
+www/
+firebase-public/
+build/
+*.p8
+*.p12
+*.mobileprovision
+.env
+.venv/
